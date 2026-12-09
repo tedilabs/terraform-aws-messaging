@@ -137,7 +137,11 @@ variable "event_bus_targets" {
   validation {
     condition = alltrue([
       for target in var.event_bus_targets :
-      strcontains(target.event_bus, ":event-bus/")
+      try(
+        provider::aws::arn_parse(target.event_bus).service == "events" &&
+        can(regex("^event-bus/.+$", provider::aws::arn_parse(target.event_bus).resource)),
+        false,
+      )
     ])
     error_message = "The `event_bus` must be an ARN of the EventBridge event bus."
   }
@@ -198,7 +202,11 @@ variable "api_destination_targets" {
   validation {
     condition = alltrue([
       for target in var.api_destination_targets :
-      strcontains(target.api_destination, ":api-destination/")
+      try(
+        provider::aws::arn_parse(target.api_destination).service == "events" &&
+        can(regex("^api-destination/.+$", provider::aws::arn_parse(target.api_destination).resource)),
+        false,
+      )
     ])
     error_message = "The `api_destination` must be an ARN of the EventBridge API destination."
   }
@@ -298,10 +306,26 @@ variable "aws_service_targets" {
     condition = alltrue([
       for target in var.aws_service_targets :
       anytrue([
-        target.type == "CLOUDWATCH_LOG_GROUP" ? strcontains(target.cloudwatch_log_group.arn, ":log-group:") : false,
-        target.type == "SNS_TOPIC" ? strcontains(target.sns_topic.arn, ":sns:") : false,
-        target.type == "SQS_QUEUE" ? strcontains(target.sqs_queue.arn, ":sqs:") : false,
-        target.type == "SSM_RUN_COMMAND" ? strcontains(target.ssm_run_command.document, ":document/") : false,
+        target.type == "CLOUDWATCH_LOG_GROUP" ? try(
+          provider::aws::arn_parse(target.cloudwatch_log_group.arn).service == "logs" &&
+          can(regex("^log-group:.+$", provider::aws::arn_parse(target.cloudwatch_log_group.arn).resource)),
+          false,
+        ) : false,
+        target.type == "SNS_TOPIC" ? try(
+          provider::aws::arn_parse(target.sns_topic.arn).service == "sns" &&
+          provider::aws::arn_parse(target.sns_topic.arn).resource != "",
+          false,
+        ) : false,
+        target.type == "SQS_QUEUE" ? try(
+          provider::aws::arn_parse(target.sqs_queue.arn).service == "sqs" &&
+          provider::aws::arn_parse(target.sqs_queue.arn).resource != "",
+          false,
+        ) : false,
+        target.type == "SSM_RUN_COMMAND" ? try(
+          provider::aws::arn_parse(target.ssm_run_command.document).service == "ssm" &&
+          can(regex("^document/.+$", provider::aws::arn_parse(target.ssm_run_command.document).resource)),
+          false,
+        ) : false,
       ])
     ])
     error_message = "Valid ARN (Amazon Resource Name) for the target AWS resource is required depending on the value of `type`."
